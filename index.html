@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>中医药跨文献知识图谱与智能问答系统</title>
+  <!-- 引入 ForceGraph (WebGL 渲染，性能极高) -->
+  <script src="https://unpkg.com/force-graph"></script>
+  <!-- 引入 Markdown 渲染库 -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <style>
+    :root {
+      --primary-color: #2563eb;
+      --bg-dark: #f8fafc;
+      --panel-bg: #ffffff;
+      --panel-inner-bg: #f1f5f9;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-color: #e2e8f0;
+    }
+    
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* 滚动条美化 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--panel-inner-bg);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* 顶部导航栏 */
+    .header {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 14px 20px;
+      background: var(--panel-bg);
+      border-bottom: 1px solid var(--border-color);
+      z-index: 30;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    .header-title {
+      display: flex;
+      flex-direction: column;
+      min-width: 260px;
+    }
+    .header-title h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.5px;
+    }
+    .header-title span {
+      font-size: 12px;
+      color: #3b82f6;
+      margin-top: 4px;
+    }
+    .header-actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex: 1;
+      justify-content: flex-start;
+      margin-left: 20px;
+      flex-wrap: wrap;
+    }
+    .header select, .header input {
+      background: var(--panel-inner-bg);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+    .header select {
+      min-width: 180px;
+      cursor: pointer;
+    }
+    .header input {
+      flex: 1;
+      max-width: 300px;
+    }
+    .header button {
+      border: 0;
+      border-radius: 8px;
+      padding: 9px 16px;
+      color: #fff;
+      background: var(--primary-color);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background 0.2s;
+    }
+    .header button:hover {
+      background: #2563eb;
+    }
+    .header button.secondary {
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .header button.secondary:hover {
+      background: #cbd5e1;
+    }
+
+    /* 主体布局 */
+    .main-container {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* 左侧控制面板 */
+    .sidebar {
+      width: clamp(260px, 22vw, 320px);
+      background: var(--panel-inner-bg);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      z-index: 20;
+    }
+    .section {
+      padding: 16px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .section h2 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.5px;
+    }
+    
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .stat-card {
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stat-label {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .stat-value {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .filter-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .filter-row label {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    input[type=range] {
+      width: 100%;
+      accent-color: var(--primary-color);
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* 节点详情面板内部样式 */
+    .node-details {
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .node-details strong {
+      display: block;
+      font-size: 15px;
+      margin-bottom: 6px;
+      color: var(--primary-color);
+    }
+    .node-details .meta {
+      color: var(--text-muted);
+      font-size: 11px;
+      margin-bottom: 8px;
+    }
+    .chip {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      background: #e2e8f0;
+      color: #334155;
+      font-size: 11px;
+      margin: 2px 4px 2px 0;
+      border: 1px solid var(--border-color);
+    }
+    .edge-item {
+      padding: 8px;
+      background: var(--panel-inner-bg);
+      border-radius: 6px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      border: 1px solid var(--border-color);
+    }
+    .edge-item:last-child {
+      margin-bottom: 0;
+    }
+    .edge-item span.target-node {
+      color: var(--primary-color);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .edge-item span.target-node:hover {
+      text-decoration: underline;
+    }
+    .edge-rel-type {
+      font-size: 10px;
+      color: #fff;
+      background: #94a3b8;
+      padding: 1px 4px;
+      border-radius: 4px;
+      margin: 0 4px;
+    }
+    .edge-cross-doc {
+      font-size: 10px;
+      color: #fff;
+      background: #f59e0b;
+      padding: 1px 4px;
+      border-radius: 4px;
+      margin-left: 4px;
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 20px 0;
+      font-style: italic;
+    }
+
+    /* 中间图谱区域 */
+    #graph-panel {
+      flex: 1;
+      position: relative;
+      background: var(--bg-dark);
+    }
+    
+    /* 覆盖 force-graph 默认的 tooltip 样式，去掉黑色厚重背景 */
+    .scene-tooltip {
+      background-color: transparent !important;
+      padding: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+      color: inherit !important;
+    }
+    
+    .legend-overlay {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(255, 255, 255, 0.95);
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      z-index: 10;
+      pointer-events: none;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      min-width: 160px;
+    }
+    .legend-overlay h3 {
+      margin: 0 0 10px 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 6px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12px;
+      color: var(--text-main);
+    }
+    .legend-item:last-child {
+      margin-bottom: 0;
+    }
+    .legend-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 12px;
+      flex-shrink: 0;
+    }
+
+    /* 右侧智能问答区域 */
+    #chat-panel {
+      width: clamp(300px, 28vw, 400px);
+      background: var(--panel-bg);
+      border-left: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      z-index: 20;
+    }
+    .chat-header {
+      padding: 16px;
+      border-bottom: 1px solid var(--border-color);
+      background: var(--panel-inner-bg);
+    }
+    .chat-header h2 {
+      margin: 0 0 4px 0;
+      font-size: 16px;
+      color: var(--primary-color);
+    }
+    .chat-header p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    #selectedNodePanel {
+      border-bottom: 1px solid var(--border-color);
+      border-radius: 0;
+      padding: 16px;
+      margin: 0;
+      max-height: 35vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+      scroll-behavior: smooth;
+    }
+
+    #chat-history {
+      flex: 1;
+      min-height: 25vh;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scroll-behavior: smooth;
+    }
+    .msg {
+      max-width: 90%;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.6;
+      word-wrap: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background-color: var(--primary-color);
+      color: #fff;
+      border-bottom-right-radius: 2px;
+    }
+    .msg.bot {
+      align-self: flex-start;
+      background-color: var(--panel-inner-bg);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      border-bottom-left-radius: 2px;
+    }
+    .msg.bot p { margin: 0 0 8px 0; }
+    .msg.bot p:last-child { margin: 0; }
+    .msg.bot pre { background: #f1f5f9; padding: 10px; border-radius: 4px; overflow-x: auto; margin: 8px 0; border: 1px solid var(--border-color); }
+    .msg.bot code { font-family: Consolas, monospace; color: #10b981; font-size: 12px; }
+    .msg.bot a { color: #2563eb; text-decoration: none; }
+    .msg.bot a:hover { text-decoration: underline; }
+
+    .chat-input-area {
+      padding: 16px;
+      border-top: 1px solid var(--border-color);
+      background: var(--panel-bg);
+    }
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .input-row select {
+      width: 90px;
+      padding: 8px;
+      background: var(--panel-inner-bg);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      border-radius: 6px;
+    }
+    .input-row input {
+      flex: 1;
+      padding: 8px 12px;
+      background: var(--panel-inner-bg);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      border-radius: 6px;
+    }
+    .chat-input-area button {
+      width: 100%;
+      padding: 10px;
+      background: var(--primary-color);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chat-input-area button:hover { background: #2563eb; }
+    .chat-input-area button:disabled { background: var(--text-muted); cursor: not-allowed; }
+
+    .loading-dots::after {
+      content: '...';
+      animation: dots 1.5s steps(5, end) infinite;
+    }
+    @keyframes dots {
+      0%, 20% { color: rgba(0,0,0,0); text-shadow: .25em 0 0 rgba(0,0,0,0), .5em 0 0 rgba(0,0,0,0); }
+      40% { color: inherit; text-shadow: .25em 0 0 rgba(0,0,0,0), .5em 0 0 rgba(0,0,0,0); }
+      60% { text-shadow: .25em 0 0 inherit, .5em 0 0 rgba(0,0,0,0); }
+      80%, 100% { text-shadow: .25em 0 0 inherit, .5em 0 0 inherit; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部导航 -->
+  <header class="header">
+    <div class="header-title">
+      <h1>中医药跨文献知识发现系统</h1>
+      <span>基于 GraphRAG 的多文献知识图谱与可解释问答</span>
+    </div>
+    <div class="header-actions">
+      <select id="documentSelect"><option value="all">加载中...</option></select>
+      <select id="relationshipSelect"><option value="all">全部关系类型</option></select>
+      <input type="text" id="searchInput" placeholder="在当前子图中搜索节点或关系..." autocomplete="off">
+      <button id="refreshButton">刷新图谱</button>
+      <button id="clearButton" class="secondary">清除条件</button>
+    </div>
+  </header>
+
+  <div class="main-container">
+    <!-- 左侧控制与统计面板 -->
+    <aside class="sidebar">
+      <section class="section">
+        <h2>图谱概览</h2>
+        <div class="stat-grid">
+          <div class="stat-card"><span class="stat-label">可见节点</span><span class="stat-value" id="visibleNodeCount">0</span></div>
+          <div class="stat-card"><span class="stat-label">可见关系</span><span class="stat-value" id="visibleEdgeCount">0</span></div>
+          <div class="stat-card"><span class="stat-label">文献数量</span><span class="stat-value" id="documentCount">0</span></div>
+          <div class="stat-card"><span class="stat-label">桥接节点</span><span class="stat-value" id="bridgeNodeCount">0</span></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>筛选条件</h2>
+        <div class="filter-row">
+          <label><span>最小节点度数</span></label>
+          <input id="degreeInput" type="range" min="0" max="50" value="0">
+          <span id="degreeValue" style="font-size: 12px; color: var(--text-muted); margin-top: 4px; display: block;">0</span>
+        </div>
+        <label class="toggle-row" style="margin-bottom: 8px;">
+          <input id="bridgeOnlyInput" type="checkbox">
+          <span>只显示跨文献桥接节点</span>
+        </label>
+        <label class="toggle-row">
+          <input id="discoveryModeInput" type="checkbox">
+          <span style="color: #f59e0b; font-weight: 600;">古今融合发现模式 (中药-现代药理关联)</span>
+        </label>
+      </section>
+
+      <section class="section" style="flex: 1; display: flex; flex-direction: column;">
+        <h2>选中节点</h2>
+        <div id="selectedNodePanel" class="empty-state" style="flex: 1; border: 1px dashed var(--border-color); border-radius: 8px; background: var(--bg-dark); text-align: left; padding: 12px; overflow-y: auto;">
+          点击图中的节点后，这里将展示实体描述、所属文献以及跨文献关联证据。
+        </div>
+      </section>
+    </aside>
+
+    <!-- 中间高性能力导向图 (WebGL) -->
+    <main style="flex: 1; position: relative; background: var(--bg-dark);">
+      <div id="graph-panel" style="width: 100%; height: 100%; position: absolute; top: 0; left: 0;"></div>
+      <div class="legend-overlay" style="z-index: 100;">
+        <h3>图例</h3>
+        <div id="legend-container"></div>
+      </div>
+    </main>
+
+    <!-- 右侧问答助手 -->
+    <aside id="chat-panel">
+      <div class="chat-header">
+        <h2>智能检索助手</h2>
+        <p>结合 GraphRAG 与图谱上下文的深度问答</p>
+      </div>
+      
+      <div id="chat-history">
+        <div class="msg bot">
+          您好！我是中医药文献智能助手。<br><br>
+          您可以在左侧浏览《伤寒论》《本草纲目》等文献的图谱，点击感兴趣的节点会自动填入提问框。<br><br>
+          请选择检索模式并输入您的问题：<br>
+          - <b>全局 (Global)</b>: 适合总结性问题（如“文献中治疗发热的规律是什么？”）<br>
+          - <b>局部 (Local)</b>: 适合特定实体关联问题（如“桂枝的功效与配伍有哪些？”）
+        </div>
+      </div>
+      
+      <div class="chat-input-area">
+        <div class="input-row">
+          <select id="search-method">
+            <option value="global">全局</option>
+            <option value="local">局部</option>
+          </select>
+          <input type="text" id="query-input" placeholder="输入问题..." autocomplete="off" />
+        </div>
+        <button id="send-btn">提交查询</button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 全局状态与基础配置
+    // ==========================================
+    let graphManifest = null;
+    let currentGraphData = { nodes: [], edges: [] };
+    let filteredData = { nodes: [], edges: [] };
+    let nodeById = new Map();
+    let hoveredNode = null;
+    
+    // 新增：用于存储古今证据链的高亮节点和边
+    let evidenceNodes = new Set();
+    let evidenceLinks = new Set();
+
+    const typeColors = {
+      person: '#0ea5e9', // blue
+      organization: '#0ea5e9',
+      formula: '#10b981', // emerald
+      treatment: '#10b981',
+      herb: '#f59e0b', // amber
+      compound: '#f59e0b',
+      symptom: '#ef4444', // red
+      disease: '#ef4444',
+      book: '#8b5cf6', // violet
+      event: '#8b5cf6',
+      geo: '#22c55e',
+      unknown: '#94a3b8'
+    };
+
+    function getNodeColor(node) {
+      const key = (node.display_type || node.type || '').toLowerCase();
+      if (typeColors[key]) return typeColors[key];
+      if (key.includes('person')) return typeColors.person;
+      if (key.includes('formula')) return typeColors.formula;
+      if (key.includes('herb')) return typeColors.herb;
+      if (key.includes('symptom') || key.includes('disease')) return typeColors.disease;
+      if (key.includes('book')) return typeColors.book;
+      return typeColors.unknown;
+    }
+
+    // 渲染图例
+    const legendContainer = document.getElementById('legend-container');
+    const displayLegends = [
+      { key: 'person', label: '人物 / 医家' },
+      { key: 'formula', label: '方剂 / 治法' },
+      { key: 'herb', label: '药材 / 化合物' },
+      { key: 'symptom', label: '症状 / 疾病' },
+      { key: 'book', label: '书籍 / 其他概念' },
+      { key: 'bridge', label: '黑色描边表示跨文献桥接节点', color: '#fff' }
+    ];
+    displayLegends.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'legend-item';
+      const borderStyle = item.key === 'bridge' ? 'border: 2px solid #0f172a; background-color: #fff;' : `background-color: ${item.color || typeColors[item.key]};`;
+      row.innerHTML = `
+        <div class="legend-dot" style="${borderStyle}"></div>
+        <span>${item.label}</span>
+      `;
+      legendContainer.appendChild(row);
+    });
+
+    // ==========================================
+    // 2. 初始化 ForceGraph (WebGL)
+    // ==========================================
+    const graphElement = document.getElementById('graph-panel');
+    const Graph = ForceGraph()(graphElement)
+      .backgroundColor('rgba(0,0,0,0)')
+      .nodeId('id')
+      .nodeVal(node => Math.sqrt(node.degree || 1) * 2.5)
+      .nodeLabel(node => {
+        return `<div style="background: var(--panel-bg); color: var(--text-main); padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);">
+          <strong style="color: var(--primary-color); font-size: 14px;">${node.label}</strong>
+          <div style="font-size: 12px; margin-top: 6px; color: var(--text-muted);">
+            类型: <span style="color: var(--text-main);">${node.type || '未知'}</span><br>
+            度数: <span style="color: var(--text-main);">${node.degree || 0}</span><br>
+            文献: <span style="color: var(--text-main);">${node.document_count || 0} 篇</span>
+          </div>
+        </div>`;
+      })
+      .nodeColor(node => {
+        // 增加高亮逻辑：如果当前有证据链，则非证据链节点变灰暗
+        if (evidenceNodes.size > 0 && !evidenceNodes.has(node.id)) {
+            return 'rgba(200, 200, 200, 0.2)';
+        }
+        return getNodeColor(node);
+      })
+      // 跨文献桥接节点加上高亮描边效果，以及高频节点显示名称
+      .nodeCanvasObjectMode(() => 'after')
+      .nodeCanvasObject((node, ctx, globalScale) => {
+        // 1. 绘制桥接节点的高亮描边
+        if (node.is_bridge || node === hoveredNode) {
+          const size = Math.sqrt(node.degree || 1) * 2.5;
+          const radius = Math.sqrt(size) * 4;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, radius + 1, 0, 2 * Math.PI, false);
+          ctx.strokeStyle = node === hoveredNode ? '#f59e0b' : '#0f172a';
+          ctx.lineWidth = node === hoveredNode ? 2.5 / globalScale : 1.5 / globalScale;
+          ctx.stroke();
+        }
+
+        // 2. 绘制度数大于等于 10 的节点名称
+        if (node.degree >= 10 || node === hoveredNode) {
+          const label = node.label;
+          const fontSize = node === hoveredNode ? 16 / globalScale : 12 / globalScale;
+          ctx.font = `${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          
+          // 给文字加上白色描边以防背景颜色干扰阅读
+          ctx.lineWidth = 3 / globalScale;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+          ctx.strokeText(label, node.x, node.y + (Math.sqrt(Math.sqrt(node.degree || 1) * 2.5) * 4) + (8 / globalScale));
+          
+          ctx.fillStyle = '#0f172a'; // 深色文字
+          ctx.fillText(label, node.x, node.y + (Math.sqrt(Math.sqrt(node.degree || 1) * 2.5) * 4) + (8 / globalScale));
+        }
+      })
+      .linkSource('source')
+      .linkTarget('target')
+      .linkColor(link => {
+          if (evidenceLinks.size > 0) {
+              return evidenceLinks.has(link.id || link) ? 'rgba(239, 68, 68, 1)' : 'rgba(200, 200, 200, 0.05)';
+          }
+          return link.cross_document_connection ? 'rgba(37, 99, 235, 0.4)' : 'rgba(100, 116, 139, 0.15)';
+      })
+      .linkWidth(link => {
+          if (evidenceLinks.size > 0) {
+              return evidenceLinks.has(link.id || link) ? 3 : 0.2;
+          }
+          return link.cross_document_connection ? 1.5 : 0.5;
+      })
+      .linkDirectionalArrowLength(link => evidenceLinks.size > 0 && evidenceLinks.has(link.id || link) ? 6 : 2.5)
+      .linkDirectionalArrowRelPos(1)
+      .onNodeHover(node => {
+        hoveredNode = node;
+        graphElement.style.cursor = node ? 'pointer' : null;
+      })
+      .onNodeClick(node => {
+        // 居中并展示详情
+        Graph.centerAt(node.x, node.y, 800);
+        Graph.zoom(3, 1000);
+        renderSelectedNode(node);
+        // 自动填入提问框
+        const input = document.getElementById('query-input');
+        input.value = `请告诉我关于 "${node.label}" 的详细信息及其在文献中的作用。`;
+        input.focus();
+      });
+
+    // 窗口自适应
+    window.addEventListener('resize', () => {
+      Graph.width(graphElement.clientWidth);
+      Graph.height(graphElement.clientHeight);
+    });
+
+    // ==========================================
+    // 3. 数据加载与筛选逻辑
+    // ==========================================
+    
+    // 初始化下拉框
+    function initOptions() {
+      const docSelect = document.getElementById('documentSelect');
+      docSelect.innerHTML = '<option value="overview">总览子图 (跨文献关联)</option>';
+      if (graphManifest && graphManifest.documents) {
+        graphManifest.documents.forEach(doc => {
+          const option = document.createElement('option');
+          option.value = doc.graph_file;
+          option.textContent = `${doc.title} (节点:${doc.node_count})`;
+          docSelect.appendChild(option);
+        });
+      }
+    }
+
+    // 更新关系类型下拉框
+    function updateRelationshipOptions() {
+      const relSelect = document.getElementById('relationshipSelect');
+      relSelect.innerHTML = '<option value="all">全部关系类型</option>';
+      const types = new Set();
+      currentGraphData.edges.forEach(e => {
+        if (e.relationship_type) types.add(e.relationship_type);
+      });
+      Array.from(types).sort().forEach(type => {
+        const option = document.createElement('option');
+        option.value = type;
+        option.textContent = type;
+        relSelect.appendChild(option);
+      });
+    }
+
+    // 核心：加载图数据
+    async function loadGraphData(jsonFile) {
+      try {
+        Graph.graphData({nodes: [], links: []}); // 清空当前
+        document.getElementById('visibleNodeCount').textContent = '加载中...';
+        
+        const res = await fetch('output/' + jsonFile, {cache: 'no-store'});
+        const data = await res.json();
+        
+        currentGraphData.nodes = data.nodes || [];
+        currentGraphData.edges = data.edges || [];
+        nodeById.clear();
+        currentGraphData.nodes.forEach(n => nodeById.set(n.id, n));
+        
+        updateRelationshipOptions();
+        applyFilters();
+      } catch (err) {
+        console.error("加载图数据失败:", err);
+        alert("加载图数据失败，请查看控制台。");
+      }
+    }
+
+    // 核心：应用筛选条件
+    function applyFilters() {
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const relType = document.getElementById('relationshipSelect').value;
+      const minDegree = Number(document.getElementById('degreeInput').value);
+      const bridgeOnly = document.getElementById('bridgeOnlyInput').checked;
+      const discoveryMode = document.getElementById('discoveryModeInput').checked;
+      
+      document.getElementById('degreeValue').textContent = minDegree;
+
+      const matchedNodeIds = new Set();
+      
+      // 1. 筛选节点
+      currentGraphData.nodes.forEach(node => {
+        if (node.degree < minDegree) return;
+        if (bridgeOnly && !node.is_bridge) return;
+        
+        if (discoveryMode) {
+            // 发现模式：重点关注药材、病症、治法等跨越维度的实体
+            const validTypes = ['herb', 'compound', 'symptom', 'disease', 'treatment', 'formula'];
+            const nodeType = (node.display_type || node.type || '').toLowerCase();
+            if (!validTypes.some(t => nodeType.includes(t))) return;
+        }
+
+        if (query) {
+          const text = [node.label, node.type, node.description].join(' ').toLowerCase();
+          if (!text.includes(query)) return;
+        }
+        matchedNodeIds.add(node.id);
+      });
+
+      // 2. 筛选边并保留端点
+      const filteredEdges = currentGraphData.edges.filter(edge => {
+        if (relType !== 'all' && edge.relationship_type !== relType) return false;
+        
+        // 如果开启了 bridgeOnly，边也应该反映桥接特性（简化处理：只要端点在匹配节点里即可，或强制跨文献）
+        if (bridgeOnly && !edge.cross_document_connection) return false;
+        
+        if (discoveryMode && !edge.cross_document_connection) return false; // 发现模式下只展示跨文献关系
+
+        const s = typeof edge.source === 'object' ? edge.source.id : edge.source;
+        const t = typeof edge.target === 'object' ? edge.target.id : edge.target;
+
+        if (query) {
+          const text = [edge.relationship_type, edge.description].join(' ').toLowerCase();
+          if (!text.includes(query) && !matchedNodeIds.has(s) && !matchedNodeIds.has(t)) {
+             return false;
+          }
+        }
+        return true;
+      });
+
+      // 边相关的节点必须保留
+      filteredEdges.forEach(e => {
+        const s = typeof e.source === 'object' ? e.source.id : e.source;
+        const t = typeof e.target === 'object' ? e.target.id : e.target;
+        // 如果是因为边搜索命中的，且节点本身没有被过滤掉基本条件，则加入
+        if (!bridgeOnly || e.cross_document_connection) {
+           // 这里原本会无条件把边两端的节点加进来，导致度数 < minDegree 的节点也被加进来了！
+           // 修复：只加入本身满足 minDegree 要求的端点，或者如果是因为查询了特定的关系，则放宽。
+           // 但为了严格遵守度数筛选器，我们强制校验度数：
+           const nodeS = nodeById.get(s);
+           const nodeT = nodeById.get(t);
+           if (nodeS && nodeS.degree >= minDegree) matchedNodeIds.add(s);
+           if (nodeT && nodeT.degree >= minDegree) matchedNodeIds.add(t);
+        }
+      });
+
+      // 3. 组装最终渲染数据
+      filteredData.nodes = currentGraphData.nodes.filter(n => matchedNodeIds.has(n.id));
+      const finalNodeSet = new Set(filteredData.nodes.map(n => n.id));
+      filteredData.edges = filteredEdges.filter(e => {
+        const s = typeof e.source === 'object' ? e.source.id : e.source;
+        const t = typeof e.target === 'object' ? e.target.id : e.target;
+        return finalNodeSet.has(s) && finalNodeSet.has(t);
+      });
+
+      // 4. 更新 UI 与 Graph
+      document.getElementById('visibleNodeCount').textContent = filteredData.nodes.length;
+      document.getElementById('visibleEdgeCount').textContent = filteredData.edges.length;
+      document.getElementById('documentCount').textContent = graphManifest ? graphManifest.documents.length : 0;
+      document.getElementById('bridgeNodeCount').textContent = filteredData.nodes.filter(n => n.is_bridge).length;
+
+      // 修复卡加载中的问题：必须确保传给 Graph.graphData 的数据格式正确，且避免无限重绘
+      Graph.graphData({
+        nodes: filteredData.nodes.map(n => ({...n})), // 节点也必须深拷贝
+        links: filteredData.edges.map(e => ({...e})) // 深拷贝边避免引用问题
+      });
+    }
+
+    // 初始化入口
+    fetch('output/graph.json', {cache: 'no-store'})
+      .then(res => res.json())
+      .then(manifest => {
+        graphManifest = manifest;
+        initOptions();
+        const defaultFile = manifest.default_graph_file || 'graphs/overview.json';
+        loadGraphData(defaultFile);
+      })
+      .catch(err => console.warn('获取 graph.json manifest 失败:', err));
+
+
+    // ==========================================
+    // 4. 左侧交互面板事件
+    // ==========================================
+    document.getElementById('documentSelect').addEventListener('change', e => {
+      const file = e.target.value === 'overview' ? (graphManifest.default_graph_file || 'graphs/overview.json') : e.target.value;
+      // 切换文献时，清空其他筛选条件以展示全貌
+      document.getElementById('searchInput').value = '';
+      document.getElementById('relationshipSelect').value = 'all';
+      document.getElementById('degreeInput').value = 0;
+      document.getElementById('bridgeOnlyInput').checked = false;
+      document.getElementById('discoveryModeInput').checked = false;
+      evidenceNodes.clear();
+      evidenceLinks.clear();
+      renderSelectedNode(null);
+      loadGraphData(file);
+    });
+
+    document.getElementById('searchInput').addEventListener('keypress', e => {
+      if (e.key === 'Enter') applyFilters();
+    });
+    
+    ['searchInput', 'relationshipSelect', 'degreeInput', 'bridgeOnlyInput', 'discoveryModeInput'].forEach(id => {
+      document.getElementById(id).addEventListener('input', applyFilters);
+      document.getElementById(id).addEventListener('change', applyFilters);
+    });
+
+    document.getElementById('refreshButton').addEventListener('click', () => {
+      const file = document.getElementById('documentSelect').value === 'overview' 
+        ? (graphManifest.default_graph_file || 'graphs/overview.json') 
+        : document.getElementById('documentSelect').value;
+      loadGraphData(file);
+    });
+
+    document.getElementById('clearButton').addEventListener('click', () => {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('relationshipSelect').value = 'all';
+      document.getElementById('degreeInput').value = 0;
+      document.getElementById('bridgeOnlyInput').checked = false;
+      document.getElementById('discoveryModeInput').checked = false;
+      evidenceNodes.clear();
+      evidenceLinks.clear();
+      renderSelectedNode(null);
+      applyFilters();
+      Graph.zoomToFit(400);
+    });
+
+    function renderSelectedNode(node) {
+      const panel = document.getElementById('selectedNodePanel');
+      if (!node) {
+        panel.innerHTML = '在左侧图谱中点击节点，此处将显示实体的详细信息、所属文献及跨文献证据链。';
+        panel.className = 'empty-state';
+        return;
+      }
+      panel.className = 'node-details';
+      
+      const docs = (node.documents || []).map(d => `<span class="chip">${d.title}</span>`).join('');
+      
+      // 提取节点的直接相连边作为证据链展示
+      const nodeEdges = currentGraphData.edges.filter(e => {
+        const s = typeof e.source === 'object' ? e.source.id : e.source;
+        const t = typeof e.target === 'object' ? e.target.id : e.target;
+        return s === node.id || t === node.id;
+      }).slice(0, 10); // 最多展示10条
+
+      let edgesHtml = '';
+      if (nodeEdges.length > 0) {
+        edgesHtml = `<div style="margin-top: 16px; border-top: 1px dashed var(--border-color); padding-top: 12px;">
+          <div style="font-size:11px; color:var(--text-muted); margin-bottom:8px; font-weight:600;">直接关联证据链 (最多展示10条):</div>
+          ${nodeEdges.map(e => {
+            const isSource = (typeof e.source === 'object' ? e.source.id : e.source) === node.id;
+            const otherNodeId = isSource ? (typeof e.target === 'object' ? e.target.id : e.target) : (typeof e.source === 'object' ? e.source.id : e.source);
+            const otherNode = nodeById.get(otherNodeId) || {label: otherNodeId};
+            const crossDocTag = e.cross_document_connection ? '<span class="edge-cross-doc">跨文献桥接</span>' : '';
+            
+            return `<div class="edge-item">
+              <span class="target-node" onclick="document.getElementById('searchInput').value='${otherNode.label}'; applyFilters();">${otherNode.label}</span>
+              <span class="edge-rel-type">${e.relationship_type || '关联'}</span>
+              <span style="color: var(--text-muted);">${e.description ? e.description.substring(0, 30) + '...' : ''}</span>
+              ${crossDocTag}
+            </div>`;
+          }).join('')}
+        </div>`;
+      }
+      
+      panel.innerHTML = `
+        <strong>${node.label}</strong>
+        <div class="meta">${node.type || '未标注类型'} | 度数: ${node.degree} | 关联文献: ${node.document_count}</div>
+        <div style="margin-bottom: 12px; color: var(--text-main);">${node.description || '暂无详细描述。'}</div>
+        <div><div style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">出现文献:</div>${docs || '<span class="chip">未知来源</span>'}</div>
+        
+        <button id="btn-generate-evidence" style="margin-top:16px; width:100%; padding:10px; background:var(--primary-color); color:white; border:none; border-radius:6px; cursor:pointer; font-weight:bold; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transition: background 0.2s;">
+           🔮 生成古今溯源证据链 (BFS)
+        </button>
+        <div id="evidence-result-msg" style="margin-top:8px; font-size:12px; color:#ef4444; display:none;"></div>
+        
+        ${edgesHtml}
+      `;
+
+      // 绑定生成证据链事件
+      document.getElementById('btn-generate-evidence').addEventListener('click', () => {
+          generateEvidenceChains(node);
+      });
+    }
+
+    // ==========================================
+    // 新增：论文伪代码 3.3.3 生成跨文献证据链 (BFS)
+    // ==========================================
+    function generateEvidenceChains(startNode) {
+        const msgEl = document.getElementById('evidence-result-msg');
+        msgEl.style.display = 'none';
+
+        const max_depth = 4; // 限制搜索深度为 3 层
+        const filter_threshold = 5; // 限制度数大于等于 5 的节点作为桥梁
+        
+        // 修复：加入 'unknown' 和系统默认的类型，防止 yaml 未更改前完全查不出数据
+        const actionableTypes = ['herb', 'disease', 'symptom', 'formula', 'treatment', 'compound', 'person', 'book', 'organization', 'unknown'];
+        const ancientDocs = ['本草纲目', '伤寒论', '黄帝内经', '神农本草经', '金匮要略', '千金方', '济生方', '汤液本草', '药性赋'];
+
+        let P = [];
+        let Q = [[startNode]];
+
+        const adjacency = new Map();
+        currentGraphData.edges.forEach(e => {
+            const s = typeof e.source === 'object' ? e.source.id : e.source;
+            const t = typeof e.target === 'object' ? e.target.id : e.target;
+            if (!adjacency.has(s)) adjacency.set(s, []);
+            if (!adjacency.has(t)) adjacency.set(t, []);
+            adjacency.get(s).push({ neighborId: t, edge: e });
+            adjacency.get(t).push({ neighborId: s, edge: e });
+        });
+
+        // 判断起点自身是否就是古籍节点
+        const startDocs = startNode.documents || [];
+        const isStartNodeAncient = startDocs.some(d => ancientDocs.some(ad => (d.title || '').includes(ad)));
+
+        while (Q.length > 0) {
+            let path = Q.shift();
+            let currentNode = path[path.length - 1];
+            
+            let docs = currentNode.documents || [];
+            let hasAncient = docs.some(d => ancientDocs.some(ad => (d.title || '').includes(ad)));
+
+            // 修复 1：先结算目标逻辑
+            // 场景 A：如果起点不是古籍，我们需要找到古籍
+            if (!isStartNodeAncient && hasAncient && path.length > 1) {
+                P.push(path);
+                continue; // 找到目标，这条支线不需要再往下挖了
+            }
+            // 场景 B：如果起点就是古籍，我们只要找到跨文献（比如现代文献）的节点即可视为连通证据
+            else if (isStartNodeAncient && !hasAncient && path.length > 1) {
+                 P.push(path);
+                 continue;
+            }
+
+            // 修复 2：深度拦截必须放在目标结算的后面
+            if (path.length >= max_depth) {
+                continue;
+            }
+
+            let neighborsInfo = adjacency.get(currentNode.id) || [];
+            const max_branching = 50;
+            let current_branch_count = 0;
+
+            for (let info of neighborsInfo) {
+                if (current_branch_count >= max_branching) break;
+
+                let neighbor = nodeById.get(info.neighborId);
+                if (!neighbor) continue;
+
+                if (!path.some(n => n.id === neighbor.id) && (neighbor.degree || 0) >= filter_threshold) {
+                    let nType = (neighbor.display_type || neighbor.type || '').toLowerCase();
+                    
+                    // 只要匹配或者类型未知，就放行
+                    if (actionableTypes.length === 0 || actionableTypes.some(t => nType.includes(t)) || nType === 'unknown' || nType === '') {
+                        let new_path = [...path, neighbor];
+                        new_path.edges = path.edges ? [...path.edges, info.edge] : [info.edge];
+                        Q.push(new_path);
+                        current_branch_count++;
+                    }
+                }
+            }
+        }
+
+        evidenceNodes.clear();
+        evidenceLinks.clear();
+        
+        if (P.length === 0) {
+            msgEl.innerHTML = isStartNodeAncient
+                ? "该古籍节点周围没有发现现代文献的映射路径。"
+                : "未找到通往古籍的溯源路径 (尝试增加搜索深度或降低过滤阈值)。";
+            msgEl.style.color = '#ef4444';
+            msgEl.style.display = 'block';
+        } else {
+            P.forEach(path => {
+                path.forEach(n => evidenceNodes.add(n.id));
+                if (path.edges) {
+                    path.edges.forEach(e => evidenceLinks.add(e.id || e));
+                }
+            });
+            msgEl.textContent = `成功发现 ${P.length} 条有效关联证据链！已在图谱中高亮。`;
+            msgEl.style.color = '#10b981';
+            msgEl.style.display = 'block';
+            
+            Graph.zoomToFit(800, 100);
+        }
+        
+        Graph.nodeColor(Graph.nodeColor());
+        Graph.linkColor(Graph.linkColor());
+        Graph.linkWidth(Graph.linkWidth());
+    }
+
+    // ==========================================
+    // 5. 右侧智能问答逻辑
+    // ==========================================
+    const inputEl = document.getElementById('query-input');
+    const sendBtn = document.getElementById('send-btn');
+    const historyEl = document.getElementById('chat-history');
+
+    function appendMessage(role, content, id = null) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      if (id) div.id = id;
+      
+      if (role === 'bot' && !content.includes('正在调用')) {
+          div.innerHTML = marked.parse(content);
+      } else {
+          div.innerText = content;
+      }
+      
+      historyEl.appendChild(div);
+      historyEl.scrollTop = historyEl.scrollHeight;
+      return div;
+    }
+
+    function cleanGraphRagOutput(rawText) {
+      if (typeof rawText !== 'string') return '';
+      let cleaned = rawText;
+      const successMarker = "Search Response:";
+      if (rawText.includes(successMarker)) {
+         cleaned = rawText.split(successMarker)[1].trim();
+      } else {
+         const lines = rawText.split('\n');
+         const filtered = lines.filter(line => !line.startsWith('INFO:') && !line.startsWith('WARNING:'));
+         cleaned = filtered.join('\n').trim();
+      }
+      return cleaned || rawText;
+    }
+
+    async function handleQuery() {
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      const method = document.getElementById('search-method').value;
+      inputEl.value = '';
+      inputEl.disabled = true;
+      sendBtn.disabled = true;
+
+      appendMessage('user', text);
+      const msgId = 'msg-' + Date.now();
+      const botMsg = appendMessage('bot', '正在调用 GraphRAG 执行检索与生成', msgId);
+      botMsg.classList.add('loading-dots');
+
+      try {
+        const res = await fetch('/api/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: text, method: method })
+        });
+        
+        const rawText = await res.text();
+        let data = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch (parseErr) {
+          data = { error: '服务返回非 JSON 响应', details: rawText };
+        }
+        botMsg.classList.remove('loading-dots');
+
+        const details = (data && (data.details || data.error || data.message)) ? String(data.details || data.error || data.message) : '';
+        const looksLikeQuotaError = res.status === 429 || /insufficient_quota|exceeded your current quota|token-limit|quota|rate limit/i.test(details);
+        const statusText = `HTTP ${res.status}`;
+
+        if (res.ok && typeof data.result === 'string' && data.result.trim()) {
+          const finalAnswer = cleanGraphRagOutput(data.result) || data.result;
+          botMsg.innerHTML = marked.parse(finalAnswer);
+        } else if (looksLikeQuotaError) {
+          botMsg.innerText = '模型额度不足或已触发配额限制，请检查余额/计费或降低请求频率后重试。';
+        } else if (res.ok) {
+          botMsg.innerText = `查询未返回内容（${statusText}）\n` + (details || '服务返回了空结果');
+        } else {
+          botMsg.innerText = `查询失败（${statusText}）:\n` + (details || '服务返回了空结果');
+        }
+      } catch (err) {
+        botMsg.classList.remove('loading-dots');
+        botMsg.innerText = '网络或服务器异常: ' + err.message;
+      } finally {
+        historyEl.scrollTop = historyEl.scrollHeight;
+        inputEl.disabled = false;
+        sendBtn.disabled = false;
+        inputEl.focus();
+      }
+    }
+
+    sendBtn.addEventListener('click', handleQuery);
+    inputEl.addEventListener('keypress', e => {
+      if (e.key === 'Enter') handleQuery();
+    });
+
+  </script>
+</body>
+</html>
